@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JARVIS</title>
+  <style>
+    body{margin:0;font-family:system-ui;background:#0b1020;color:#eef2ff;display:flex;flex-direction:column;height:100vh}
+    header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#121a33;border-bottom:1px solid #23305c}
+    #chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+    .msg{max-width:82%;padding:10px 12px;border-radius:14px;line-height:1.4}
+    .user{align-self:flex-end;background:#2563eb}
+    .bot{align-self:flex-start;background:#1b2547}
+    .chips{display:flex;gap:8px;padding:0 12px 8px;overflow:auto}
+    .chip{background:#1b2547;border:1px solid #33457d;color:#dbeafe;padding:6px 10px;border-radius:999px;font-size:12px}
+    footer{display:flex;gap:8px;padding:10px;background:#121a33;border-top:1px solid #23305c}
+    input{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #33457d;background:#0b1020;color:#fff}
+    button{padding:10px 14px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-weight:600}
+    #settings{display:none;padding:12px;background:#121a33;border-bottom:1px solid #23305c}
+  </style>
+</head>
+<body>
+  <header>
+    <strong>JARVIS</strong>
+    <button onclick="toggleSettings()">API Key</button>
+  </header>
+  <div id="settings">
+    <input id="apiKey" type="password" placeholder="Gemini API Key yahan paste karo" />
+    <button onclick="saveKey()">Save</button>
+  </div>
+  <div id="chat"><div class="msg bot">नमस्ते! माइक दबाओ या कुछ पूछो।</div></div>
+  <div class="chips">
+    <button class="chip" onclick="quickAsk('Aaj ki date aur time kya hai?')">Time</button>
+    <button class="chip" onclick="quickAsk('Ek chhota sa motivation quote do')">Quote</button>
+    <button class="chip" onclick="quickAsk('Mujhe 3 bullet mein plan bana kar do')">Plan</button>
+  </div>
+  <footer>
+    <input id="prompt" placeholder="Type karo..." />
+    <button onclick="sendText()">Send</button>
+    <button onclick="startMic()">Mic</button>
+  </footer>
+  <script>
+    const keyInput = document.getElementById('apiKey');
+    keyInput.value = localStorage.getItem('GEMINI_KEY') || '';
+    let micLang = 'hi-IN';
+    function toggleSettings(){ const s=document.getElementById('settings'); s.style.display = s.style.display==='block'?'none':'block'; }
+    function saveKey(){ localStorage.setItem('GEMINI_KEY', keyInput.value.trim()); toggleSettings(); }
+    function addMsg(text, who){ const d=document.createElement('div'); d.className='msg '+who; d.textContent=text; const c=document.getElementById('chat'); c.appendChild(d); c.scrollTop=c.scrollHeight; }
+    function speak(text){
+      if(!('speechSynthesis' in window)) return;
+      const hasHindi = /[\u0900-\u097F]/.test(text);
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = hasHindi ? 'hi-IN' : 'en-IN';
+      const voices = speechSynthesis.getVoices() || [];
+      const match = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(hasHindi ? 'hi' : 'en'));
+      if(match) u.voice = match;
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+    }
+    async function askGemini(text){
+      const key = localStorage.getItem('GEMINI_KEY');
+      addMsg(text, 'user');
+      if(!key){ addMsg('Pehle upar API Key button se key save karo.', 'bot'); return; }
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({contents:[{parts:[{text:'Tum JARVIS ho. User jis bhasha (Hindi ya English) mein bole, usi mein short aur helpful jawab do: '+text}]}]})
+      });
+      const data = await res.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Jawab nahi mila, key ya quota check karo.';
+      addMsg(reply, 'bot'); speak(reply);
+    }
+    function sendText(){ const i=document.getElementById('prompt'); if(!i.value.trim()) return; askGemini(i.value.trim()); i.value=''; }
+    function quickAsk(t){ askGemini(t); }
+    function startMic(){
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!SR){ addMsg('Is WebView mein speech API nahi mili, text use karo.', 'bot'); return; }
+      const r = new SR();
+      r.lang = micLang;
+      micLang = micLang === 'hi-IN' ? 'en-IN' : 'hi-IN';
+      r.onresult = e => askGemini(e.results[0][0].transcript);
+      r.start();
+    }
+  </script>
+</body>
+</html>
